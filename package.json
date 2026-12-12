@@ -90,18 +90,18 @@
     "@ai-sdk/google": "^4.0.128",
     "@ai-sdk/openai": "^4.0.125",
     "@ai-sdk/react": "^4.0.188",
-    "@payloadcms/live-preview-react": "4.0.0-beta.12",
-    "@payloadcms/transformer-sharp": "4.0.0-beta.12",
+    "@payloadcms/live-preview-react": "4.0.0-beta.14",
+    "@payloadcms/transformer-sharp": "4.0.0-beta.14",
     "ai": "^7.0.183",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@payloadcms/db-mongodb": "4.0.0-beta.12",
-    "@payloadcms/db-postgres": "4.0.0-beta.12",
-    "@payloadcms/db-sqlite": "4.0.0-beta.12",
-    "@payloadcms/next": "4.0.0-beta.12",
-    "@payloadcms/richtext-lexical": "4.0.0-beta.12",
-    "@payloadcms/ui": "4.0.0-beta.12",
+    "@payloadcms/db-mongodb": "4.0.0-beta.14",
+    "@payloadcms/db-postgres": "4.0.0-beta.14",
+    "@payloadcms/db-sqlite": "4.0.0-beta.14",
+    "@payloadcms/next": "4.0.0-beta.14",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.14",
+    "@payloadcms/ui": "4.0.0-beta.14",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
@@ -109,7 +109,7 @@
     "concurrently": "^10.0.7",
     "lucide-react": "^1.82.0",
     "next": "^16.4.6",
-    "payload": "4.0.0-beta.12",
+    "payload": "4.0.0-beta.14",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shiki": "^4.6.0",
@@ -118,18 +118,18 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "payload": "4.0.0-beta.12",
-    "@payloadcms/db-mongodb": "4.0.0-beta.12",
-    "@payloadcms/db-postgres": "4.0.0-beta.12",
-    "@payloadcms/db-sqlite": "4.0.0-beta.12",
-    "@payloadcms/live-preview-react": "4.0.0-beta.12",
-    "@payloadcms/next": "4.0.0-beta.12",
-    "@payloadcms/richtext-lexical": "4.0.0-beta.12",
-    "@payloadcms/transformer-sharp": "4.0.0-beta.12",
-    "@payloadcms/ui": "4.0.0-beta.12"
+    "payload": "4.0.0-beta.14",
+    "@payloadcms/db-mongodb": "4.0.0-beta.14",
+    "@payloadcms/db-postgres": "4.0.0-beta.14",
+    "@payloadcms/db-sqlite": "4.0.0-beta.14",
+    "@payloadcms/live-preview-react": "4.0.0-beta.14",
+    "@payloadcms/next": "4.0.0-beta.14",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.14",
+    "@payloadcms/transformer-sharp": "4.0.0-beta.14",
+    "@payloadcms/ui": "4.0.0-beta.14"
   },
   "peerDependencies": {
-    "payload": "4.0.0-beta.12"
+    "payload": "4.0.0-beta.14"
   },
   "publishConfig": {
     "main": "./dist/index.js",
