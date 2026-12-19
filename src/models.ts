@@ -1,9 +1,11 @@
 export const models = {
   google: [
+    'gemini-nano-banana-3',
     'gemini-nano-banana-2.1',
     'gemini-4-argon',
     'gemini-4-carbon',
     'gemini-4-hydrogen',
+    'gemini-helium',
     'gemini-4-neon',
     'gemini-3.8-flash',
     'gemini-3.7-flash',
@@ -49,6 +51,7 @@ export const models = {
     'nano-banana-pro-preview',
   ],
   openai: [
+    'gpt-6.3-astra',
     'gpt-6.2-astra',
     'gpt-6.2-sol',
     'gpt-6-astra',
