@@ -35,7 +35,12 @@ const queryPromptByID = cache(async (id: string, draft: boolean) => {
   // closed (404) instead of reading draft content through the preview page.
   let user = null;
   try {
-    const authResult = await payload.auth({ headers: await headers() });
+    // DisableAutologin stops Payload's API-key auto-login — the preview page
+    // renders for the viewer's real session only.
+    const authHeaders = new Headers(await headers());
+    authHeaders.set('DisableAutologin', 'true');
+
+    const authResult = await payload.auth({ headers: authHeaders });
     user = authResult.user;
   } catch {
     user = null;

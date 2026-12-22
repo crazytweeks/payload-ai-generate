@@ -30,6 +30,8 @@ const testAnnouncementsSeedData: Omit<TestAnnouncement, 'id' | 'createdAt' | 'up
 ];
 
 export const seedTestAnnouncementsCollection = async (payload: Payload) => {
+  // Boot seed: runs from the plugin's onInit where no caller req exists, so
+  // every call here intentionally uses overrideAccess: true.
   const collection = testAnnouncementsCollectionSlug as CollectionSlug;
 
   for (const announcement of testAnnouncementsSeedData) {
@@ -37,6 +39,7 @@ export const seedTestAnnouncementsCollection = async (payload: Payload) => {
       collection,
       depth: 0,
       limit: 1,
+      overrideAccess: true,
       where: {
         key: {
           equals: announcement.key,
@@ -49,6 +52,7 @@ export const seedTestAnnouncementsCollection = async (payload: Payload) => {
         id: existing.docs[0].id,
         collection,
         data: announcement,
+        overrideAccess: true,
       });
       continue;
     }
@@ -61,6 +65,7 @@ export const seedTestAnnouncementsCollection = async (payload: Payload) => {
         updatedAt: new Date().toISOString(),
       },
       draft: false,
+      overrideAccess: true,
     });
   }
 };

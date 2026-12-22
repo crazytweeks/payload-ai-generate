@@ -79,7 +79,10 @@ export async function POST(req: Request) {
   // The playground runs as the requesting admin user: every doc write below
   // joins this request context and goes through the collection's access
   // control, so an anonymous caller fails closed instead of writing freely.
-  const { user } = await payload.auth({ headers: req.headers });
+  // DisableAutologin keeps API-key auto-login out of the auth result.
+  const authHeaders = new Headers(req.headers);
+  authHeaders.set('DisableAutologin', 'true');
+  const { user } = await payload.auth({ headers: authHeaders });
   const reqContext = { payload, user };
 
   const body = (await req.json()) as {

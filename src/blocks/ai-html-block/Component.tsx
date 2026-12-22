@@ -19,9 +19,16 @@ const fetchPromptDoc = async (
   }
 
   try {
+    // Rendering a published page must resolve the prompt doc the editor
+    // embedded, even for anonymous visitors. Scoped to the published doc
+    // (drafts are never exposed here) and depth 0: the block content was
+    // already vetted when the editor attached it to the page.
     const doc = await payload.findByID({
       id: promptId,
       collection: aiPromptCollectionSlug,
+      depth: 0,
+      draft: false,
+      overrideAccess: true,
     });
 
     return (doc as AiHtmlPromptDoc) ?? null;

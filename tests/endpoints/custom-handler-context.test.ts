@@ -1,5 +1,11 @@
 import type { Payload, PayloadHandler, PayloadRequest } from 'payload';
 import { describe, expect, it, vi } from 'vitest';
+
+const { resolvePayloadAIMock } = vi.hoisted(() => ({ resolvePayloadAIMock: vi.fn() }));
+
+vi.mock('../../src/aiService', () => ({ resolvePayloadAI: resolvePayloadAIMock }));
+
+import { customEndpointHandler } from '../../src/endpoints/custom-handler/handler';
 import { resolveAttachmentDoc } from '../../src/endpoints/custom-handler/attachments';
 import { resolvePresetModelId, resolvePresetValues } from '../../src/endpoints/custom-handler/preset';
 
@@ -94,5 +100,88 @@ describe('resolvePresetValues / resolvePresetModelId', () => {
 
     expect(modelId).toBe('gpt-4o');
     expect(findByID).not.toHaveBeenCalled();
+  });
+});
+
+describe('customEndpointHandler', () => {
+  const generationBody = {
+    instructions: 'a pricing block',
+    references: [
+      {
+        collection: 'messages',
+        dataLoading: 'server',
+        isBeingUsed: true,
+        limit: 5,
+        referenceCollection: 'messages',
+      },
+    ],
+    stream: false,
+  };
+
+  it('threads req into the reference tools the model receives', async () => {
+    const find = vi.fn(async () => ({
+      docs: [],
+      limit: 5,
+      page: 1,
+      totalDocs: 0,
+      totalPages: 0,
+    }));
+    const streamBlockGeneration = vi.fn(async function* () {
+      yield { type: 'final', html: '<p>done</p>' };
+    });
+    resolvePayloadAIMock.mockReturnValue({ streamBlockGeneration });
+
+    const payload = {
+      config: { custom: { aiPluginOptions: { referenceCollections: { messages: true } } } },
+      find,
+      logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    } as unknown as Payload;
+    const req = {
+      headers: new Headers(),
+      json: async () => generationBody,
+      payload,
+      user: { id: 'admin-1' },
+    } as unknown as PayloadRequest;
+
+    const res = await customEndpointHandler(req);
+
+    expect(res.status).toBe(200);
+
+    const [generationArgs] = streamBlockGeneration.mock.calls[0] as unknown as [
+      {
+        requestTools: Record<
+          string,
+          { execute: (args: Record<string, unknown>) => Promise<unknown> }
+        >;
+      },
+    ];
+
+    await generationArgs.requestTools.fetch_reference_docs.execute({ collection: 'messages' });
+
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'messages', req, overrideAccess: false })
+    );
+  });
+
+  it('responds 401 to anonymous callers without starting generation', async () => {
+    const streamBlockGeneration = vi.fn();
+    resolvePayloadAIMock.mockReturnValue({ streamBlockGeneration });
+
+    const payload = {
+      config: { custom: { aiPluginOptions: {} } },
+      logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+    } as unknown as Payload;
+    const req = {
+      headers: new Headers(),
+      json: async () => generationBody,
+      payload,
+    } as unknown as PayloadRequest;
+
+    const res = await customEndpointHandler(req);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Authentication required.' });
+    expect(resolvePayloadAIMock).not.toHaveBeenCalled();
+    expect(streamBlockGeneration).not.toHaveBeenCalled();
   });
 });

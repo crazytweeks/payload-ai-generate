@@ -26,6 +26,12 @@ import type { GenerateRequestBody, ResolvedAttachment } from './types';
  * ```
  */
 export const customEndpointHandler: PayloadHandler = async (req) => {
+  // AI generation is an authenticated studio tool — reject anonymous callers
+  // before spending model budget or reading presets/attachments.
+  if (!req.user) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
   const payloadAI = resolvePayloadAI(req.payload);
 
   if (!payloadAI) {

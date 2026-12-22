@@ -18,9 +18,15 @@ const fetchComposerUiDoc = async (
   }
 
   try {
+    // Rendering a published page must resolve the UI artifact the editor
+    // embedded, even for anonymous visitors. The artifact content was already
+    // vetted when the editor attached it to the page; depth 0 keeps the read
+    // shallow.
     const doc = await payload.findByID({
       id: uiId,
       collection: aiComposerUICollectionSlug,
+      depth: 0,
+      overrideAccess: true,
     });
 
     return (doc as AiComposerUiDoc) ?? null;

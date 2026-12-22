@@ -30,11 +30,15 @@ type StreamArgs = {
   }) => Promise<void>;
 };
 
-const makeContext = (body: unknown, user?: unknown) => {
+const makeContext = (
+  body: unknown,
+  user: unknown = { id: 'admin-1' },
+  pluginOptions: Record<string, unknown> = {}
+) => {
   const update = vi.fn(async () => ({}));
   const create = vi.fn(async () => ({ id: 'created-ui-1' }));
   const payload = {
-    config: { custom: { aiPluginOptions: { openaiApiKey: 'test-key' } } },
+    config: { custom: { aiPluginOptions: { openaiApiKey: 'test-key', ...pluginOptions } } },
     create,
     logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
     update,
@@ -106,6 +110,16 @@ describe('composerEndpointHandler session persistence', () => {
 
     expect(update).not.toHaveBeenCalled();
   });
+
+  it('responds 401 to anonymous callers without spending model budget', async () => {
+    const { req } = makeContext({ messages: [userMessage], sessionId: 'sess-401' }, null);
+
+    const res = await composerEndpointHandler(req);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Authentication required.' });
+    expect(streamTextMock).not.toHaveBeenCalled();
+  });
 });
 
 describe('uiGenerateEndpointHandler artifact persistence', () => {
@@ -154,5 +168,39 @@ describe('uiGenerateEndpointHandler artifact persistence', () => {
         overrideAccess: false,
       })
     );
+  });
+
+  it('threads req into the collection tools handed to the model', async () => {
+    const { req, update } = makeContext(
+      { plan, sessionTitle: 'Tools' },
+      undefined,
+      { referenceCollections: { messages: true } }
+    );
+
+    await uiGenerateEndpointHandler(req);
+
+    const { tools } = streamTextMock.mock.calls[0][0] as unknown as {
+      tools: Record<string, { execute: (args: Record<string, unknown>) => Promise<unknown> }>;
+    };
+
+    await tools.update_document.execute({
+      collection: 'messages',
+      data: '{"title":"new"}',
+      id: 'doc-1',
+    });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ collection: 'messages', id: 'doc-1', req, overrideAccess: false })
+    );
+  });
+
+  it('responds 401 to anonymous callers without spending model budget', async () => {
+    const { req } = makeContext({ plan }, null);
+
+    const res = await uiGenerateEndpointHandler(req);
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Authentication required.' });
+    expect(streamTextMock).not.toHaveBeenCalled();
   });
 });

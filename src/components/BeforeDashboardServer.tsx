@@ -1,16 +1,23 @@
-import type { ServerComponentProps } from 'payload';
+import type { Payload, PayloadRequest, User } from 'payload';
 import { aiPromptCollectionSlug } from '../collections';
 
 import styles from './BeforeDashboardServer.module.css';
 
-export const BeforeDashboardServer = async (props: ServerComponentProps) => {
-  const { payload, req } = props;
+type BeforeDashboardProps = {
+  payload: Payload;
+  /** Dashboard `serverProps` do not include `req`; only hosts that pass one explicitly provide it. */
+  req?: PayloadRequest;
+  user?: User | null;
+};
 
+export const BeforeDashboardServer = async ({ payload, req, user }: BeforeDashboardProps) => {
   // Read as the viewing user so the prompt collection's read access applies.
+  // Dashboard `serverProps` provide `user` (the admin session) but not `req`.
   const { docs } = await payload.find({
     collection: aiPromptCollectionSlug,
-    req,
     overrideAccess: false,
+    user: user ?? null,
+    ...(req ? { req } : {}),
   });
 
   return (

@@ -30,6 +30,8 @@ const testProductsSeedData: Omit<TestProduct, 'id' | 'createdAt' | 'updatedAt'>[
 ];
 
 export const seedTestProductsCollection = async (payload: Payload) => {
+  // Boot seed: runs from the plugin's onInit where no caller req exists, so
+  // every call here intentionally uses overrideAccess: true.
   const collection = testProductsCollectionSlug as CollectionSlug;
 
   for (const product of testProductsSeedData) {
@@ -37,6 +39,7 @@ export const seedTestProductsCollection = async (payload: Payload) => {
       collection,
       depth: 0,
       limit: 1,
+      overrideAccess: true,
       where: {
         sku: {
           equals: product.sku,
@@ -49,6 +52,7 @@ export const seedTestProductsCollection = async (payload: Payload) => {
         id: existing.docs[0].id,
         collection,
         data: product,
+        overrideAccess: true,
       });
       continue;
     }
@@ -61,6 +65,7 @@ export const seedTestProductsCollection = async (payload: Payload) => {
         updatedAt: new Date().toISOString(),
       },
       draft: false,
+      overrideAccess: true,
     });
   }
 };

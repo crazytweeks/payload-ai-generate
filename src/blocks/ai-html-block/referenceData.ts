@@ -85,12 +85,24 @@ export const withServerReferenceData = async (
       continue;
     }
 
-    const result = await payload.find({
-      collection: reference.referenceCollection as CollectionSlug,
-      depth: 0,
-      limit: normalizeLimit(reference.limit),
-      where: parseWhere(reference.filtersJSON),
-    });
+    let result;
+
+    try {
+      // Reference data renders inside public pages, where the viewer is
+      // anonymous: the read stays caller-scoped (no overrideAccess, no req),
+      // and a collection whose read access denies the viewer is skipped with
+      // empty data instead of throwing a 500 mid-render.
+      result = await payload.find({
+        collection: reference.referenceCollection as CollectionSlug,
+        depth: 0,
+        limit: normalizeLimit(reference.limit),
+        // Explicit: reference data must respect the viewer's access rights.
+        overrideAccess: false,
+        where: parseWhere(reference.filtersJSON),
+      });
+    } catch {
+      continue;
+    }
 
     referenceData[reference.referenceCollection] = {
       docs: result.docs,

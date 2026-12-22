@@ -79,6 +79,12 @@ function resolveModel(pluginOptions: AIPluginOptions) {
 }
 
 export const composerEndpointHandler: PayloadHandler = async (req) => {
+  // AI generation is an authenticated studio tool — reject anonymous callers
+  // before spending model budget or touching Payload.
+  if (!req.user) {
+    return Response.json({ error: 'Authentication required.' }, { status: 401 });
+  }
+
   const pluginOptions = (req.payload.config.custom?.aiPluginOptions ?? {}) as AIPluginOptions;
 
   if (typeof req.json !== 'function') {

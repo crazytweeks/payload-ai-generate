@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { PayloadHandler } from 'payload';
 import type { AIPreviewAdditionalData } from '../ai-types';
 import { aiPromptCollectionSlug } from '../collections/constants';
@@ -17,6 +18,25 @@ type AIPromptPreviewDoc = {
 
 const escapeScriptValue = (value: string) =>
   value.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${');
+
+/**
+ * Constant-time preview secret comparison. An absent configured secret never
+ * matches: an unset PREVIEW_SECRET must fail closed, not let empty params in.
+ */
+const previewSecretMatches = (provided: string | null | undefined, expected: string | undefined) => {
+  if (!expected || !provided) {
+    return false;
+  }
+
+  const providedBytes = Buffer.from(provided, 'utf8');
+  const expectedBytes = Buffer.from(expected, 'utf8');
+
+  if (providedBytes.length !== expectedBytes.length) {
+    return false;
+  }
+
+  return timingSafeEqual(providedBytes, expectedBytes);
+};
 
 const tailwindPreviewStylesheet =
   '@import url("https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css");';
@@ -68,7 +88,9 @@ const buildPreviewDocument = ({
 }) => {
   const processedHtml = applyVariables(html, parseVariables(variablesJSON));
   const safeServerURL = escapeScriptValue(serverURL);
-  const safeDataJSON = dataJSON?.trim() ? dataJSON : 'null';
+  // Interpolated inside a <script>: escape `<` as \u003c so a `</script>`
+  // sequence inside stored JSON cannot break out of the script element.
+  const safeDataJSON = dataJSON?.trim() ? dataJSON.replaceAll('<', '\\u003c') : 'null';
   const combinedCSS = [
     defaultAdditionalData?.injectTailwind ? tailwindPreviewStylesheet : '',
     defaultAdditionalData?.beforeCSS ?? '',
@@ -141,7 +163,7 @@ export const previewEndpointHandler: PayloadHandler = async (req) => {
   const previewSecret = requestURL?.searchParams.get('previewSecret');
   const id = requestURL?.searchParams.get('id');
 
-  if (previewSecret !== process.env.PREVIEW_SECRET) {
+  if (!previewSecretMatches(previewSecret, process.env.PREVIEW_SECRET)) {
     return new Response('You are not allowed to preview this page', { status: 403 });
   }
 
@@ -152,8 +174,14 @@ export const previewEndpointHandler: PayloadHandler = async (req) => {
   let user: unknown;
 
   try {
+    // DisableAutologin stops Payload's API-key auto-login: a preview belongs
+    // to the viewer's real session, and a URL-carried secret must never mint
+    // a privileged session by itself.
+    const authHeaders = new Headers(req.headers);
+    authHeaders.set('DisableAutologin', 'true');
+
     const authResult = await req.payload.auth({
-      headers: req.headers,
+      headers: authHeaders,
       req,
     });
     user = 'user' in authResult ? authResult.user : authResult;
