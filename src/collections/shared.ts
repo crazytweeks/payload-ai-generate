@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Payload } from 'payload';
+import type { Payload, PayloadRequest } from 'payload';
 import { type GoogleModelId, models, type OpenAIModelId } from '../models';
 
 import type { ModelCapabilities } from '../openrouter';
@@ -103,13 +103,24 @@ export const getModelEntries = () =>
 
 /**
  * Ensures each provider has a fallback default model when one is not already set.
+ *
+ * System job: runs from boot-time model sync and from the models collection's
+ * `afterChange` hook. `req` (when the caller is a hook/request) is threaded so
+ * the reads and the write join the caller's transaction; `overrideAccess: true`
+ * is intentional — enforcing the "one default per provider" invariant must
+ * succeed even if the triggering actor lacks write access to the sibling docs.
  */
-export const ensureFallbackDefaultForProvider = async (payload: Payload, provider: AIProvider) => {
+export const ensureFallbackDefaultForProvider = async (
+  payload: Payload,
+  provider: AIProvider,
+  req?: PayloadRequest
+) => {
   const existingDefault = await payload.find({
     collection: aiModelsOptionsCollectionSlug,
     depth: 0,
     limit: 1,
     overrideAccess: true,
+    req,
     where: {
       and: [
         {
@@ -146,6 +157,7 @@ export const ensureFallbackDefaultForProvider = async (payload: Payload, provide
     depth: 0,
     limit: 1,
     overrideAccess: true,
+    req,
     where: {
       and: [
         {
@@ -182,6 +194,7 @@ export const ensureFallbackDefaultForProvider = async (payload: Payload, provide
         depth: 0,
         limit: 1,
         overrideAccess: true,
+        req,
         where: {
           and: [
             {
@@ -215,13 +228,21 @@ export const ensureFallbackDefaultForProvider = async (payload: Payload, provide
       isDefault: true,
     },
     overrideAccess: true,
+    req,
   });
 };
 
 /**
  * Clears the default flag from sibling models when a new default is selected.
+ *
+ * System invariant job — see {@link ensureFallbackDefaultForProvider} for why
+ * `req` is threaded when available but `overrideAccess` stays true.
  */
-export const ensureSingleDefaultPerProvider = async (payload: Payload, doc: AIModelDoc) => {
+export const ensureSingleDefaultPerProvider = async (
+  payload: Payload,
+  doc: AIModelDoc,
+  req?: PayloadRequest
+) => {
   if (!doc.isDefault) {
     return;
   }
@@ -232,6 +253,7 @@ export const ensureSingleDefaultPerProvider = async (payload: Payload, doc: AIMo
       isDefault: false,
     },
     overrideAccess: true,
+    req,
     where: {
       and: [
         {

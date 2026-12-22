@@ -2,11 +2,67 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { UIMessage } from 'ai';
 import { convertToModelMessages, stepCountIs, streamText } from 'ai';
-import type { PayloadHandler } from 'payload';
+import type { Payload, PayloadHandler, PayloadRequest } from 'payload';
 import type { AIPluginOptions, AIReferenceDataSource } from '../ai-types';
 import { aiComposerCollectionSlug } from '../collections/constants';
 import { buildComposerSystemPrompt } from '../composer/prompt';
 import { createReferenceTools } from '../tools/referenceTools';
+
+/**
+ * Persists the finished composer conversation onto the caller's session doc.
+ *
+ * The write runs as the caller: `req` joins the request context (user +
+ * transaction) and `overrideAccess: false` means an unauthenticated or
+ * unauthorized caller fails closed through the collection's access control
+ * instead of silently writing behind their back.
+ */
+export const persistComposerSession = async ({
+  assistantText,
+  payload,
+  priorMessages,
+  req,
+  sessionId,
+}: {
+  assistantText: string;
+  payload: Payload;
+  priorMessages: UIMessage[];
+  req: PayloadRequest;
+  sessionId: string;
+}): Promise<void> => {
+  const finalMessages = [
+    ...priorMessages,
+    {
+      id: `assistant-${Date.now()}`,
+      role: 'assistant',
+      content: assistantText,
+      parts: [{ type: 'text', text: assistantText }],
+    },
+  ];
+
+  // Try to extract the JSON plan to save it properly
+  let extractedPlan = null;
+  const match = assistantText.match(/```json\s*\n([\s\S]*?)\n\s*```/);
+  if (match && match[1]) {
+    try {
+      extractedPlan = JSON.parse(match[1]);
+    } catch (e) {
+      payload.logger.warn({ msg: 'Failed to parse JSON plan from composer output' });
+    }
+  }
+
+  const updateData: any = { messages: finalMessages };
+  if (extractedPlan) {
+    updateData.plan = extractedPlan;
+  }
+
+  await payload.update({
+    collection: aiComposerCollectionSlug,
+    id: sessionId,
+    data: updateData,
+    req,
+    overrideAccess: false,
+  });
+};
 
 function resolveModel(pluginOptions: AIPluginOptions) {
   const openaiKey = pluginOptions.openaiApiKey ?? process.env.OPENAI_API_KEY;
@@ -44,6 +100,7 @@ export const composerEndpointHandler: PayloadHandler = async (req) => {
     payload: req.payload,
     pluginOptions,
     references: body.references ?? [],
+    req,
   });
 
   const hasTools = Object.keys(requestTools).length > 0;
@@ -87,36 +144,12 @@ export const composerEndpointHandler: PayloadHandler = async (req) => {
 
       if (body.sessionId) {
         try {
-          const finalMessages = [
-            ...body.messages,
-            {
-              id: `assistant-${Date.now()}`,
-              role: 'assistant',
-              content: text,
-              parts: [{ type: 'text', text }],
-            },
-          ];
-
-          // Try to extract the JSON plan to save it properly
-          let extractedPlan = null;
-          const match = text.match(/```json\s*\n([\s\S]*?)\n\s*```/);
-          if (match && match[1]) {
-            try {
-              extractedPlan = JSON.parse(match[1]);
-            } catch (e) {
-              req.payload.logger.warn({ msg: 'Failed to parse JSON plan from composer output' });
-            }
-          }
-
-          const updateData: any = { messages: finalMessages };
-          if (extractedPlan) {
-            updateData.plan = extractedPlan;
-          }
-
-          await req.payload.update({
-            collection: aiComposerCollectionSlug,
-            id: body.sessionId,
-            data: updateData,
+          await persistComposerSession({
+            assistantText: text,
+            payload: req.payload,
+            priorMessages: body.messages,
+            req,
+            sessionId: body.sessionId,
           });
         } catch (err) {
           req.payload.logger.error({ msg: 'Failed to persist composer session', err });

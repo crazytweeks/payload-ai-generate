@@ -13,6 +13,11 @@ import {
 
 /**
  * Synchronizes the stored model registry collection with the generated package model list.
+ *
+ * Verified system/boot job: runs from the plugin's `onInit` where no caller
+ * `req` exists, so every read/write here intentionally uses
+ * `overrideAccess: true` — the registry is provider-owned and must sync
+ * regardless of who (if anyone) is authenticated.
  */
 export const syncAIModelsCollection = async (payload: Payload) => {
   const expectedEntries = getModelEntries();
@@ -138,6 +143,9 @@ export const syncOpenRouterModels = async (
   total: number;
   skipped?: boolean;
 }> => {
+  // Verified system job: called from plugin `onInit` (no req exists) and from
+  // the authenticated manual sync endpoint. The registry is provider-owned, so
+  // the writes below intentionally use `overrideAccess: true`.
   const existing = await payload.find({
     collection: aiModelsOptionsCollectionSlug,
     where: { provider: { equals: 'openrouter' } },
@@ -457,7 +465,10 @@ export const buildAIModelsCollection = (): CollectionConfig => ({
     ],
     afterChange: [
       async ({ doc, previousDoc, req }) => {
-        await ensureSingleDefaultPerProvider(req.payload, doc as AIModelDoc);
+        // Thread the caller's request into the invariant writes so they join
+        // the same transaction; the helpers keep overrideAccess since the
+        // invariant must hold regardless of the actor's own permissions.
+        await ensureSingleDefaultPerProvider(req.payload, doc as AIModelDoc, req);
 
         const current = doc as AIModelDoc;
         const previous = previousDoc as AIModelDoc;
@@ -466,7 +477,7 @@ export const buildAIModelsCollection = (): CollectionConfig => ({
           (!current.isDefault || !current.isEnabled || current.isDeprecated || current.isRemoved);
 
         if (defaultBecameInvalid) {
-          await ensureFallbackDefaultForProvider(req.payload, current.provider);
+          await ensureFallbackDefaultForProvider(req.payload, current.provider, req);
         }
 
         return doc;

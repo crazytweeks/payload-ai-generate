@@ -125,6 +125,8 @@ export const resolveAttachmentDoc = async ({
     depth: 0,
     id,
     req,
+    // Read as the caller — media the caller cannot see must fail closed.
+    overrideAccess: false,
   })) as {
     alt?: string | null;
     filename?: string | null;

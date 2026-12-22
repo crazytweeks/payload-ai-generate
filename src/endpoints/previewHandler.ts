@@ -169,11 +169,14 @@ export const previewEndpointHandler: PayloadHandler = async (req) => {
   let doc: AIPromptPreviewDoc | null = null;
 
   try {
+    // Read as the verified caller (see auth check above): access control on the
+    // prompt collection decides who may preview what, so an authenticated user
+    // without read access fails closed instead of bypassing it.
     doc = (await req.payload.findByID({
       collection: aiPromptCollectionSlug,
       id,
       draft: true,
-      overrideAccess: true,
+      overrideAccess: false,
       req,
     })) as AIPromptPreviewDoc | null;
   } catch {

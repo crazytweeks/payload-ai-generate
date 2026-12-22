@@ -1,5 +1,5 @@
 import { type ToolSet, tool } from 'ai';
-import type { CollectionSlug, Payload, Where } from 'payload';
+import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload';
 import { z } from 'zod';
 import type { AIPluginOptions } from '../ai-types';
 
@@ -21,9 +21,12 @@ const parseJSON = (value: string | null | undefined): unknown => {
 export const createCollectionTools = ({
   payload,
   pluginOptions,
+  req,
 }: {
   payload: Payload;
   pluginOptions: AIPluginOptions;
+  /** Caller request — every read/write runs as the caller and fails closed. */
+  req: PayloadRequest;
 }): ToolSet => {
   const allowed = new Set(
     Object.entries(pluginOptions.referenceCollections ?? {})
@@ -64,6 +67,8 @@ export const createCollectionTools = ({
           limit,
           sort: sort as never,
           where: whereClause,
+          req,
+          overrideAccess: false,
         });
         return { docs: result.docs, totalDocs: result.totalDocs };
       },
@@ -90,6 +95,8 @@ export const createCollectionTools = ({
           collection: collection as CollectionSlug,
           id,
           data: parsedData as Record<string, unknown>,
+          req,
+          overrideAccess: false,
         });
         return { id: updated.id, updated: true };
       },
@@ -112,6 +119,8 @@ export const createCollectionTools = ({
         const created = await payload.create({
           collection: collection as CollectionSlug,
           data: parsedData as Record<string, unknown>,
+          req,
+          overrideAccess: false,
         });
         return { id: created.id, created: true };
       },

@@ -40,6 +40,8 @@ export const resolvePresetModelId = async (
     depth: 0,
     id: modelId,
     req,
+    // Resolving on behalf of the caller — stay inside their access rights.
+    overrideAccess: false,
   });
 
   return typeof modelDoc?.modelId === 'string' ? modelDoc.modelId : undefined;
@@ -77,6 +79,8 @@ export const resolvePresetValues = async (
     collection: aiPresetCollectionSlug,
     id: presetId,
     req,
+    // Resolving on behalf of the caller — stay inside their access rights.
+    overrideAccess: false,
   });
 
   model = await resolvePresetModelId(payload, preset.model as AIModelReference, req);

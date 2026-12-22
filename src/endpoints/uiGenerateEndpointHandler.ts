@@ -2,7 +2,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { UIMessage } from 'ai';
 import { convertToModelMessages, stepCountIs, streamText } from 'ai';
-import type { PayloadHandler } from 'payload';
+import type { Payload, PayloadHandler, PayloadRequest } from 'payload';
 import type { AIPluginOptions } from '../ai-types';
 import { aiComposerUICollectionSlug } from '../collections/constants';
 import type { ComposerPlan } from '../composer/types';
@@ -10,6 +10,60 @@ import { createCollectionTools } from '../tools/collectionTools';
 import { createReferenceTools } from '../tools/referenceTools';
 import type { GeneratedFile } from '../tools/uiGenerationTools';
 import { createUIGenerationTools } from '../tools/uiGenerationTools';
+
+/**
+ * Persists the generated UI artifact (create or refine) as the caller.
+ *
+ * `req` joins the request context (user + transaction) and
+ * `overrideAccess: false` routes the write through the collection's access
+ * control, so an unauthenticated or unauthorized caller fails closed instead
+ * of writing silently.
+ */
+export const persistUIArtifact = async ({
+  files,
+  payload,
+  plan,
+  req,
+  sessionTitle,
+  sessionId,
+  uiArtifactId,
+}: {
+  files: GeneratedFile[];
+  payload: Payload;
+  plan: ComposerPlan;
+  req: PayloadRequest;
+  sessionTitle?: string;
+  sessionId?: string;
+  uiArtifactId?: string;
+}): Promise<void> => {
+  if (uiArtifactId) {
+    await payload.update({
+      collection: aiComposerUICollectionSlug,
+      id: uiArtifactId,
+      data: {
+        status: 'complete',
+        files,
+      },
+      req,
+      overrideAccess: false,
+    });
+    return;
+  }
+
+  const title = sessionTitle || plan.design?.slice(0, 50) || 'Generated UI';
+  await payload.create({
+    collection: aiComposerUICollectionSlug,
+    data: {
+      title,
+      status: 'complete',
+      plan,
+      composerSession: sessionId,
+      files,
+    },
+    req,
+    overrideAccess: false,
+  });
+};
 
 const buildUIGenerationSystemPrompt = (plan: ComposerPlan): string =>
   [
@@ -89,9 +143,10 @@ export const uiGenerateEndpointHandler: PayloadHandler = async (req) => {
     payload: req.payload,
     pluginOptions,
     references: body.references ?? [],
+    req,
   });
 
-  const collectionTools = createCollectionTools({ payload: req.payload, pluginOptions });
+  const collectionTools = createCollectionTools({ payload: req.payload, pluginOptions, req });
 
   const tools = { ...writeFileTool, ...referenceFetchTools, ...collectionTools };
 
@@ -138,28 +193,15 @@ export const uiGenerateEndpointHandler: PayloadHandler = async (req) => {
 
       // Persist the UI artifact to Payload
       try {
-        const title = body.sessionTitle || body.plan.design?.slice(0, 50) || 'Generated UI';
-        if (body.uiArtifactId) {
-          await req.payload.update({
-            collection: aiComposerUICollectionSlug,
-            id: body.uiArtifactId,
-            data: {
-              status: 'complete',
-              files: writtenFiles,
-            },
-          });
-        } else {
-          await req.payload.create({
-            collection: aiComposerUICollectionSlug,
-            data: {
-              title,
-              status: 'complete',
-              plan: body.plan,
-              composerSession: body.sessionId,
-              files: writtenFiles,
-            },
-          });
-        }
+        await persistUIArtifact({
+          files: writtenFiles,
+          payload: req.payload,
+          plan: body.plan,
+          req,
+          sessionTitle: body.sessionTitle,
+          sessionId: body.sessionId,
+          uiArtifactId: body.uiArtifactId,
+        });
       } catch (err) {
         req.payload.logger.error({ msg: 'Failed to persist UI generation artifact', err });
       }

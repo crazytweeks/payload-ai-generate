@@ -76,6 +76,12 @@ export async function POST(req: Request) {
   const payload = await getPayload({ config: configPromise });
   const pluginOptions = (payload.config.custom?.aiPluginOptions ?? {}) as AIPluginOptions;
 
+  // The playground runs as the requesting admin user: every doc write below
+  // joins this request context and goes through the collection's access
+  // control, so an anonymous caller fails closed instead of writing freely.
+  const { user } = await payload.auth({ headers: req.headers });
+  const reqContext = { payload, user };
+
   const body = (await req.json()) as {
     composerSessionId?: string;
     composerUiId?: string;
@@ -108,7 +114,8 @@ export async function POST(req: Request) {
         status: 'generating',
         title: titleFromPlan(body.plan, body.sessionTitle),
       },
-      overrideAccess: true,
+      req: reqContext,
+      overrideAccess: false,
     });
     composerUiId = String(created.id);
     return composerUiId;
@@ -120,7 +127,8 @@ export async function POST(req: Request) {
       id,
       collection: aiComposerUICollectionSlug,
       data,
-      overrideAccess: true,
+      req: reqContext,
+      overrideAccess: false,
     });
   };
 
@@ -141,8 +149,9 @@ export async function POST(req: Request) {
     payload,
     pluginOptions,
     references: body.references ?? [],
+    req: reqContext,
   });
-  const collectionTools = createCollectionTools({ payload, pluginOptions });
+  const collectionTools = createCollectionTools({ payload, pluginOptions, req: reqContext });
   const tools = { ...writeFileTool, ...referenceFetchTools, ...collectionTools };
 
   await ensureComposerUIDoc();

@@ -65,6 +65,7 @@ export const customEndpointHandler: PayloadHandler = async (req) => {
       payload: req.payload,
       pluginOptions,
       references,
+      req,
     });
 
     const attachments: ResolvedAttachment[] =

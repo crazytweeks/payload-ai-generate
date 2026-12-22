@@ -4,9 +4,14 @@ import { aiPromptCollectionSlug } from '../collections';
 import styles from './BeforeDashboardServer.module.css';
 
 export const BeforeDashboardServer = async (props: ServerComponentProps) => {
-  const { payload } = props;
+  const { payload, req } = props;
 
-  const { docs } = await payload.find({ collection: aiPromptCollectionSlug });
+  // Read as the viewing user so the prompt collection's read access applies.
+  const { docs } = await payload.find({
+    collection: aiPromptCollectionSlug,
+    req,
+    overrideAccess: false,
+  });
 
   return (
     <div className={styles.wrapper}>

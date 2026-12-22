@@ -1,5 +1,5 @@
 import { type ToolSet, tool } from 'ai';
-import type { CollectionSlug, Payload, Where } from 'payload';
+import type { CollectionSlug, Payload, PayloadRequest, Where } from 'payload';
 import { z } from 'zod';
 import type { AIPluginOptions, AIReferenceDataSource } from '../ai-types';
 
@@ -50,10 +50,13 @@ export const createReferenceTools = ({
   payload,
   pluginOptions,
   references,
+  req,
 }: {
   payload: Payload;
   pluginOptions: AIPluginOptions;
   references: AIReferenceDataSource[];
+  /** Caller request — reference reads run as the caller and fail closed. */
+  req: PayloadRequest;
 }): ToolSet => {
   const activeReferences = getActiveServerReferences({ pluginOptions, references });
 
@@ -104,6 +107,8 @@ export const createReferenceTools = ({
           depth: 0,
           limit,
           where,
+          req,
+          overrideAccess: false,
         });
 
         payload.logger.info({

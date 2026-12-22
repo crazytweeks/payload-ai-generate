@@ -7,6 +7,8 @@ declare module 'next/headers' {
   export function draftMode(): Promise<{
     isEnabled: boolean;
   }>;
+
+  export function headers(): Promise<Headers>;
 }
 
 declare module 'next/navigation' {

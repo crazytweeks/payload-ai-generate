@@ -1,5 +1,5 @@
 import config from '@payload-config';
-import { draftMode } from 'next/headers';
+import { draftMode, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getPayload } from 'payload';
 import { cache } from 'react';
@@ -29,12 +29,25 @@ type AIPromptPreviewDoc = {
 const queryPromptByID = cache(async (id: string, draft: boolean) => {
   const payload = await getPayload({ config: config as any });
 
+  // Resolve the viewer from the incoming request cookies so the read runs as
+  // that user. `overrideAccess: false` keeps the prompt collection's read
+  // access in charge — anonymous visitors and users without read access fail
+  // closed (404) instead of reading draft content through the preview page.
+  let user = null;
+  try {
+    const authResult = await payload.auth({ headers: await headers() });
+    user = authResult.user;
+  } catch {
+    user = null;
+  }
+
   try {
     return (await payload.findByID({
       collection: aiPromptCollectionSlug,
       id,
       draft,
-      overrideAccess: draft,
+      user,
+      overrideAccess: false,
     })) as AIPromptPreviewDoc | null;
   } catch {
     return null;
