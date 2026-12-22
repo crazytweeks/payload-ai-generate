@@ -70,6 +70,25 @@ describe('withServerReferenceData', () => {
       references?: Record<string, unknown>;
     };
     expect(merged.references?.messages).toBeUndefined();
+    // Access denials are expected on public pages — no warning spam.
+    expect(payload.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('logs unexpected lookup failures but still renders', async () => {
+    const { payload } = makePayload(async () => {
+      throw new Error('db connection lost');
+    });
+
+    const result = await withServerReferenceData(promptDoc, payload);
+
+    const merged = JSON.parse((result as { dataJSON?: string })?.dataJSON ?? '{}') as {
+      references?: Record<string, unknown>;
+    };
+    expect(merged.references?.messages).toBeUndefined();
+    expect(payload.logger.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(payload.logger.warn).mock.calls[0][0]).toMatchObject({
+      collection: 'messages',
+    });
   });
 
   it('skips collections outside the plugin allowlist', async () => {

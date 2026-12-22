@@ -29,6 +29,14 @@ const fetchComposerUiDoc = async (
       overrideAccess: true,
     });
 
+    // Only finished artifacts render on public pages — the collection's
+    // status is one of draft/generating/complete/error. Legacy docs without
+    // a status keep rendering.
+    const status = (doc as { status?: string } | null)?.status;
+    if (status !== undefined && status !== 'complete') {
+      return null;
+    }
+
     return (doc as AiComposerUiDoc) ?? null;
   } catch (_err) {
     return null;
@@ -43,9 +51,18 @@ export const resolveAiComposerUiDoc = async ({
     return null;
   }
 
-  return typeof composerUI === 'object'
-    ? composerUI
-    : await fetchComposerUiDoc(composerUI, payload);
+  if (typeof composerUI === 'object') {
+    // Embedded/populated artifacts render only when complete; legacy embedded
+    // objects without `status` keep rendering.
+    const status = (composerUI as { status?: string }).status;
+    if (status !== undefined && status !== 'complete') {
+      return null;
+    }
+
+    return composerUI;
+  }
+
+  return await fetchComposerUiDoc(composerUI, payload);
 };
 
 export const AiComposerUiBlockComponent = async ({

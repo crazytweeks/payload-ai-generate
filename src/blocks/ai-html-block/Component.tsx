@@ -31,6 +31,13 @@ const fetchPromptDoc = async (
       overrideAccess: true,
     });
 
+    // Payload v4 keeps draft-only docs in the main collection and
+    // `draft: false` does not add a `_status` filter — never render an
+    // unpublished (or malformed) prompt on a public page.
+    if ((doc as { _status?: string } | null)?._status !== 'published') {
+      return null;
+    }
+
     return (doc as AiHtmlPromptDoc) ?? null;
   } catch (_err) {
     return null;
@@ -45,8 +52,18 @@ export const resolveAiHtmlPromptDoc = async ({
     return null;
   }
 
-  const promptDoc = typeof code === 'object' ? code : await fetchPromptDoc(code, payload);
-  return withServerReferenceData(promptDoc, payload);
+  if (typeof code === 'object') {
+    // Embedded/populated docs render only when published; legacy embedded
+    // objects without `_status` keep rendering.
+    const status = (code as { _status?: string })._status;
+    if (status !== undefined && status !== 'published') {
+      return null;
+    }
+
+    return withServerReferenceData(code as AiHtmlPromptDoc, payload);
+  }
+
+  return withServerReferenceData(await fetchPromptDoc(code, payload), payload);
 };
 
 export const AiHtmlBlockComponent = async ({ code, payload }: AiHtmlBlockProps) => {

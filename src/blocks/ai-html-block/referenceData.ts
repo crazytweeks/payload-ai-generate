@@ -89,9 +89,7 @@ export const withServerReferenceData = async (
 
     try {
       // Reference data renders inside public pages, where the viewer is
-      // anonymous: the read stays caller-scoped (no overrideAccess, no req),
-      // and a collection whose read access denies the viewer is skipped with
-      // empty data instead of throwing a 500 mid-render.
+      // anonymous: the read stays caller-scoped (no overrideAccess, no req).
       result = await payload.find({
         collection: reference.referenceCollection as CollectionSlug,
         depth: 0,
@@ -100,7 +98,19 @@ export const withServerReferenceData = async (
         overrideAccess: false,
         where: parseWhere(reference.filtersJSON),
       });
-    } catch {
+    } catch (error) {
+      // Access denials are expected on public pages and skip quietly;
+      // anything else is a real bug worth surfacing — but still skipped so
+      // the page renders with empty reference data.
+      const name = (error as { name?: string } | null)?.name;
+      const status = (error as { status?: number } | null)?.status;
+      if (name !== 'Forbidden' && status !== 403) {
+        payload.logger.warn({
+          collection: reference.referenceCollection,
+          msg: 'AI reference data lookup failed while rendering',
+          err: error,
+        });
+      }
       continue;
     }
 
