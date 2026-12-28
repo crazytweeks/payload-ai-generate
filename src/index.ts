@@ -1,6 +1,5 @@
 import type { Config, Plugin } from 'payload';
 import type { AIPluginOptions } from './ai-types';
-import { upsertCollection } from './config/upsertCollection';
 import { aiServiceCreate, installPayloadAI } from './aiService';
 import {
   aiModelsOptionsCollectionSlug,
@@ -15,6 +14,7 @@ import {
   syncAIModelsCollection,
   syncOpenRouterModels,
 } from './collections';
+import { upsertCollection } from './config/upsertCollection';
 import {
   buildTestAnnouncementsCollection,
   testAnnouncementsCollectionSlug,
@@ -28,12 +28,18 @@ import { previewEndpointHandler } from './endpoints/previewHandler';
 import { uiGenerateEndpointHandler } from './endpoints/uiGenerateEndpointHandler';
 import { modelSyncSkipReason } from './modelSync';
 
-
 export type * from './ai-types';
 /**
  * Plugin options for `aiGenerate()`.
  */
-export type { AIGenerateTextParams, AIPluginOptions, PayloadAIService } from './ai-types';
+export type {
+  AIGenerateTextParams,
+  AIGuardableModel,
+  AIModelGuard,
+  AIModelGuardInput,
+  AIPluginOptions,
+  PayloadAIService,
+} from './ai-types';
 /**
  * Collection slug for the generated AI model registry.
  */

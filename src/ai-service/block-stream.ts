@@ -10,6 +10,7 @@ import type {
   AIGeneratedHtmlBlock,
   AIGenerationEvent,
   AIGenerationField,
+  AIGuardableModel,
   AIPluginOptions,
   AIProviderName,
   AIStreamBlockGenerationParams,
@@ -26,6 +27,7 @@ import {
   validateGeneratedBlock,
 } from '../block-generation';
 import { createContextTools } from '../tools/contextTools';
+import { isExposedError } from './guard';
 import {
   createEventQueue,
   extractJSONObjectCandidate,
@@ -75,6 +77,7 @@ export const createBlockStreamGenerator = ({
     provider,
     requestTools,
     system,
+    wrapModel,
   }: AIStreamBlockGenerationParams): AsyncIterable<AIGenerationEvent> => {
     const primaryProvider = getPrimaryProvider(provider);
     const modelId = model ?? getDefaultModelId(primaryProvider);
@@ -187,11 +190,20 @@ export const createBlockStreamGenerator = ({
           ? initialMessages
           : undefined;
 
+      const baseModel = () => resolveProviderModel(primaryProvider, modelId);
+      const attemptModel = wrapModel
+        ? await wrapModel({
+            model: baseModel() as AIGuardableModel,
+            modelId,
+            provider: primaryProvider,
+          })
+        : baseModel();
+
       const result = useCompatibilityTextMode
         ? streamText({
             abortSignal,
             ...(modelMessages ? { messages: modelMessages } : { prompt: attemptPrompt }),
-            model: resolveProviderModel(primaryProvider, modelId),
+            model: attemptModel,
             providerOptions:
               primaryProvider === 'google'
                 ? {
@@ -207,7 +219,7 @@ export const createBlockStreamGenerator = ({
         : streamText({
             abortSignal,
             ...(modelMessages ? { messages: modelMessages } : { prompt: attemptPrompt }),
-            model: resolveProviderModel(primaryProvider, modelId),
+            model: attemptModel,
             output: Output.object({
               description: 'Structured ai-html-block output',
               name: 'aiHtmlBlock',
@@ -320,6 +332,11 @@ export const createBlockStreamGenerator = ({
                 toolName: part.toolName,
                 summary: `Tool failed: ${truncateSummary(part.error)}`,
               });
+              break;
+
+            case 'error':
+              // Without this a guard refusal surfaces as a generic "no output" failure.
+              if (wrapModel && isExposedError(part.error)) throw part.error;
               break;
 
             default:

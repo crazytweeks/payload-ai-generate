@@ -3,7 +3,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { UIMessage } from 'ai';
 import { convertToModelMessages, stepCountIs, streamText } from 'ai';
 import type { Payload, PayloadHandler, PayloadRequest } from 'payload';
-import type { AIPluginOptions, AIReferenceDataSource } from '../ai-types';
+import { guardedStreamError, guardRefusalResponse } from '../ai-service/guard';
+import type { AIGuardableModel, AIPluginOptions, AIReferenceDataSource } from '../ai-types';
 import { aiComposerCollectionSlug } from '../collections/constants';
 import { buildComposerSystemPrompt } from '../composer/prompt';
 import { createReferenceTools } from '../tools/referenceTools';
@@ -68,12 +69,16 @@ function resolveModel(pluginOptions: AIPluginOptions) {
   const openaiKey = pluginOptions.openaiApiKey ?? process.env.OPENAI_API_KEY;
   if (openaiKey) {
     const openai = createOpenAI({ apiKey: openaiKey });
-    return { model: openai('gpt-4o'), provider: 'openai' as const };
+    return { model: openai('gpt-4o'), modelId: 'gpt-4o', provider: 'openai' as const };
   }
   const googleKey = pluginOptions.googleApiKey ?? process.env.GOOGLE_AI_API;
   if (googleKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleKey });
-    return { model: google('gemini-2.5-flash'), provider: 'google' as const };
+    return {
+      model: google('gemini-2.5-flash'),
+      modelId: 'gemini-2.5-flash',
+      provider: 'google' as const,
+    };
   }
   throw new Error('No AI provider configured. Set OPENAI_API_KEY or GOOGLE_AI_API.');
 }
@@ -98,9 +103,16 @@ export const composerEndpointHandler: PayloadHandler = async (req) => {
     sessionId?: string;
   };
 
-  const { model: baseModel, provider } = resolveModel(pluginOptions);
+  const { model: baseModel, modelId, provider } = resolveModel(pluginOptions);
 
-  const model = baseModel;
+  let model: AIGuardableModel = baseModel;
+  if (pluginOptions.guardModel) {
+    try {
+      model = await pluginOptions.guardModel({ model: baseModel, modelId, provider, req });
+    } catch (error) {
+      return guardRefusalResponse(error);
+    }
+  }
 
   const requestTools = createReferenceTools({
     payload: req.payload,
@@ -164,5 +176,7 @@ export const composerEndpointHandler: PayloadHandler = async (req) => {
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return pluginOptions.guardModel
+    ? result.toUIMessageStreamResponse({ onError: guardedStreamError })
+    : result.toUIMessageStreamResponse();
 };

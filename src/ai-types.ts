@@ -1,5 +1,5 @@
-import type { ModelMessage, streamText, ToolSet } from 'ai';
-import type { CollectionSlug } from 'payload';
+import type { ModelMessage, streamText, ToolSet, wrapLanguageModel } from 'ai';
+import type { CollectionSlug, PayloadRequest } from 'payload';
 import { type GoogleModelId, models, type OpenAIModelId } from './models';
 
 const aiProviders = Object.keys(models) as Array<keyof typeof models>;
@@ -17,12 +17,7 @@ export type AIGenerationStage =
   | 'error';
 
 export type AIGenerationField =
-  | 'html'
-  | 'css'
-  | 'js'
-  | 'variablesJSON'
-  | 'dataJSON'
-  | 'blockPayloadJSON';
+  'html' | 'css' | 'js' | 'variablesJSON' | 'dataJSON' | 'blockPayloadJSON';
 
 export type AIGeneratedVariable = {
   key: string;
@@ -163,10 +158,31 @@ export interface AIPreviewAdditionalData {
   injectTailwind?: boolean;
 }
 
+/** A concrete AI SDK model instance, as accepted by `wrapLanguageModel`. */
+export type AIGuardableModel = Parameters<typeof wrapLanguageModel>[0]['model'];
+
+export type AIModelGuardInput = {
+  model: AIGuardableModel;
+  provider: AIProviderName;
+  modelId: string;
+  req: PayloadRequest;
+};
+
+/**
+ * Host hook run before the AI endpoints use a model. Return the model to use (usually wrapped with
+ * `wrapLanguageModel` middleware to meter usage), or throw to refuse. An error carrying
+ * `expose: true` has its message shown to the caller, with its `status` when it has one.
+ */
+export type AIModelGuard = (
+  input: AIModelGuardInput
+) => AIGuardableModel | Promise<AIGuardableModel>;
+
 /**
  * Options accepted by `aiGenerate()`.
  */
 export interface AIPluginOptions {
+  /** Optional spend/usage guard for the endpoints. Off by default. */
+  guardModel?: AIModelGuard;
   googleApiKey?: string;
   openaiApiKey?: string;
   defaultProvider?: AIProviderName;
@@ -229,6 +245,10 @@ export type AIStreamBlockGenerationParams = AIStreamTextParams & {
   messages?: ModelMessage[];
   mode?: 'followup' | 'generate' | 'retry-fix';
   requestTools?: ToolSet;
+  /** Per-attempt model wrapper, supplied by the endpoint when a model guard is configured. */
+  wrapModel?: (
+    input: Omit<AIModelGuardInput, 'req'>
+  ) => AIGuardableModel | Promise<AIGuardableModel>;
 };
 
 /**

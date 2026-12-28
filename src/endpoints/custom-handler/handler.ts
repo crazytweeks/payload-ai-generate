@@ -1,5 +1,6 @@
 import type { PayloadHandler } from 'payload';
-import type { AIPluginOptions } from '../../ai-types';
+import { isExposedError } from '../../ai-service/guard';
+import type { AIModelGuardInput, AIPluginOptions } from '../../ai-types';
 import { resolvePayloadAI } from '../../aiService';
 import { buildAiHtmlPrompt } from '../../block-generation';
 import { createReferenceTools } from '../../tools/referenceTools';
@@ -107,6 +108,8 @@ export const customEndpointHandler: PayloadHandler = async (req) => {
       defaultSystem
     );
 
+    const { guardModel } = pluginOptions;
+
     const events = payloadAI.streamBlockGeneration({
       abortSignal: 'signal' in req ? req.signal : undefined,
       currentArtifact: body.currentArtifact,
@@ -118,6 +121,9 @@ export const customEndpointHandler: PayloadHandler = async (req) => {
       provider,
       requestTools,
       system,
+      ...(guardModel
+        ? { wrapModel: (input: Omit<AIModelGuardInput, 'req'>) => guardModel({ ...input, req }) }
+        : {}),
     });
 
     const referenceEvent = buildReferenceEvent(
@@ -140,7 +146,7 @@ export const customEndpointHandler: PayloadHandler = async (req) => {
       {
         error: message,
       },
-      { status: 400 }
+      { status: isExposedError(error) ? (error.status ?? 400) : 400 }
     );
   }
 };

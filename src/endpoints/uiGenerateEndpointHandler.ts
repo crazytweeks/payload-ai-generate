@@ -3,7 +3,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { UIMessage } from 'ai';
 import { convertToModelMessages, stepCountIs, streamText } from 'ai';
 import type { Payload, PayloadHandler, PayloadRequest } from 'payload';
-import type { AIPluginOptions } from '../ai-types';
+import { guardedStreamError, guardRefusalResponse } from '../ai-service/guard';
+import type { AIGuardableModel, AIPluginOptions } from '../ai-types';
 import { aiComposerUICollectionSlug } from '../collections/constants';
 import type { ComposerPlan } from '../composer/types';
 import { createCollectionTools } from '../tools/collectionTools';
@@ -93,12 +94,16 @@ function resolveModel(pluginOptions: AIPluginOptions) {
   const openaiKey = pluginOptions.openaiApiKey ?? process.env.OPENAI_API_KEY;
   if (openaiKey) {
     const openai = createOpenAI({ apiKey: openaiKey });
-    return { model: openai('gpt-4o'), provider: 'openai' as const };
+    return { model: openai('gpt-4o'), modelId: 'gpt-4o', provider: 'openai' as const };
   }
   const googleKey = pluginOptions.googleApiKey ?? process.env.GOOGLE_AI_API;
   if (googleKey) {
     const google = createGoogleGenerativeAI({ apiKey: googleKey });
-    return { model: google('gemini-2.5-flash'), provider: 'google' as const };
+    return {
+      model: google('gemini-2.5-flash'),
+      modelId: 'gemini-2.5-flash',
+      provider: 'google' as const,
+    };
   }
   throw new Error('No AI provider configured. Set OPENAI_API_KEY or GOOGLE_AI_API.');
 }
@@ -134,8 +139,16 @@ export const uiGenerateEndpointHandler: PayloadHandler = async (req) => {
     return Response.json({ error: 'plan is required' }, { status: 400 });
   }
 
-  const { model: baseModel, provider } = resolveModel(pluginOptions);
-  const model = baseModel;
+  const { model: baseModel, modelId, provider } = resolveModel(pluginOptions);
+
+  let model: AIGuardableModel = baseModel;
+  if (pluginOptions.guardModel) {
+    try {
+      model = await pluginOptions.guardModel({ model: baseModel, modelId, provider, req });
+    } catch (error) {
+      return guardRefusalResponse(error);
+    }
+  }
 
   const writtenFiles: GeneratedFile[] = [];
   const writeFileTool = createUIGenerationTools((file) => {
@@ -214,5 +227,7 @@ export const uiGenerateEndpointHandler: PayloadHandler = async (req) => {
     },
   });
 
-  return result.toUIMessageStreamResponse();
+  return pluginOptions.guardModel
+    ? result.toUIMessageStreamResponse({ onError: guardedStreamError })
+    : result.toUIMessageStreamResponse();
 };
